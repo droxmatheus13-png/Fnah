@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FNaH - Five Night's at's History</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Courier New', Courier, monospace; background: #000; color: white; user-select: none; }
+        .screen { position: absolute; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; transition: 0.8s; }
+        #menu-inicial { background: radial-gradient(circle, #220000 0%, #000 100%); }
+        h1 { font-size: 2.5rem; text-shadow: 3px 3px #550000; margin-bottom: 30px; text-align: center; color: #ff0000; }
+        button { background: rgba(255, 255, 255, 0.1); color: white; border: 1px solid #444; padding: 15px; margin: 5px; font-size: 1rem; width: 220px; cursor: pointer; }
+        #objetivo { position: absolute; top: 20px; right: 20px; background: rgba(0,0,0,0.8); border: 2px solid #ff0000; padding: 10px; font-size: 0.8rem; display: none; z-index: 15; color: #ff0000; }
+        #fala-interna { position: absolute; bottom: 120px; width: 100%; text-align: center; font-style: italic; color: #ddd; display: none; z-index: 15; text-shadow: 2px 2px #000; pointer-events: none; }
+        #fade-preto { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: black; z-index: 100; pointer-events: none; opacity: 0; transition: opacity 1.5s; }
+        #joystick-area { position: absolute; bottom: 20px; left: 20px; width: 120px; height: 120px; background: rgba(255,255,255,0.05); border-radius: 50%; border: 1px solid rgba(255,255,255,0.2); z-index: 20; }
+    </style>
+</head>
+<body>
+
+    <div id="fade-preto"></div>
+    <div id="menu-inicial" class="screen">
+        <h1>FNaH</h1>
+        <button onclick="iniciarJogo()">ENTRAR</button>
+    </div>
+
+    <div id="objetivo">OBJETIVO:<br>Encontre a Sala de Segurança</div>
+    <div id="fala-interna"></div>
+    <div id="joystick-area"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        let scene, camera, renderer, audioCtx, mainGain;
+        let moveForward = false, temChave = false, noSalao = false;
+        let targetYaw = 0, targetPitch = 0;
+        let currentYaw = 0, currentPitch = 0;
+        let touchX = 0, touchY = 0;
+
+        function iniciarJogo() {
+            document.getElementById('menu-inicial').style.display = 'none';
+            init3D();
+            iniciarMusica();
+        }
+
+        function iniciarMusica() {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            let osc = audioCtx.createOscillator();
+            mainGain = audioCtx.createGain();
+            osc.type = 'lowshelf';
+            osc.frequency.setValueAtTime(40, audioCtx.currentTime);
+            mainGain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            osc.connect(mainGain);
+            mainGain.connect(audioCtx.destination);
+            osc.start();
+        }
+
+        function init3D() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x050505);
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            // --- CONSTRUÇÃO DO MAPA (SALÃO GIGANTE E CORREDORES) ---
+            const wallMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+            const floorMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+
+            // Salão Principal (Central)
+            const mainHall = new THREE.Mesh(new THREE.BoxGeometry(80, 20, 80), wallMat);
+            mainHall.material.side = THREE.BackSide;
+            scene.add(mainHall);
+
+            // Corredor para Sala de Segurança (Fundo)
+            const corrSec = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 40), wallMat);
+            corrSec.position.set(0, -5, -60);
+            corrSec.material.side = THREE.BackSide;
+            scene.add(corrSec);
+
+            // Sala de Segurança
+            const office = new THREE.Mesh(new THREE.BoxGeometry(15, 8, 15), new THREE.MeshBasicMaterial({color: 0x222222}));
+            office.position.set(0, -6, -87.5);
+            office.material.side = THREE.BackSide;
+            scene.add(office);
+            
+            // Iluminação da Sala de Segurança
+            const lightOff = new THREE.PointLight(0x00ff00, 1, 15);
+            lightOff.position.set(0, -4, -87);
+            scene.add(lightOff);
+
+            // --- PALCO E ANIMATRONIC ---
+            const palco = new THREE.Mesh(new THREE.BoxGeometry(20, 2, 12), new THREE.MeshBasicMaterial({color: 0x331100}));
+            palco.position.set(30, -9, 0);
+            scene.add(palco);
+
+            // Animatronic (Freddy Simplificado)
+            const freddy = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 1.5), new THREE.MeshBasicMaterial({color: 0x442211}));
+            const head = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), new THREE.MeshBasicMaterial({color: 0x442211}));
+            head.position.y = 2.8;
+            const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.1), new THREE.MeshBasicMaterial({color: 0xffffff}));
+            eyeL.position.set(0.3, 3, 0.7);
+            freddy.add(body, head, eyeL);
+            freddy.position.set(30, -7, 0);
+            freddy.rotation.y = -Math.PI/2;
+            scene.add(freddy);
+
+            const palcoLight = new THREE.PointLight(0xff0000, 2, 20);
+            palcoLight.position.set(25, -2, 0);
+            scene.add(palcoLight);
+
+            scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+
+            camera.position.set(0, -7, 30);
+            configControles();
+            document.getElementById('objetivo').style.display = "block";
+            animate();
+        }
+
+        function configControles() {
+            // Movimento (Lado Esquerdo)
+            window.addEventListener('touchstart', (e) => {
+                if (e.touches[0].pageX < window.innerWidth / 2) moveForward = true;
+                touchX = e.touches[0].pageX;
+                touchY = e.touches[0].pageY;
+            });
+
+            // Visão (Lado Direito) - Sistema de Delta Suave
+            window.addEventListener('touchmove', (e) => {
+                for(let i=0; i<e.touches.length; i++) {
+                    if (e.touches[i].pageX > window.innerWidth / 2) {
+                        const dx = e.touches[i].pageX - touchX;
+                        const dy = e.touches[i].pageY - touchY;
+                        
+                        targetYaw -= dx * 0.004;
+                        targetPitch -= dy * 0.004;
+                        targetPitch = Math.max(-1.4, Math.min(1.4, targetPitch));
+                        
+                        touchX = e.touches[i].pageX;
+                        touchY = e.touches[i].pageY;
+                    }
+                }
+            });
+
+            window.addEventListener('touchend', () => moveForward = false);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Suavização da Visão (Lerp)
+            currentYaw += (targetYaw - currentYaw) * 0.15;
+            currentPitch += (targetPitch - currentPitch) * 0.15;
+            camera.rotation.set(currentPitch, currentYaw, 0, 'YXZ');
+
+            if (moveForward) {
+                const dir = new THREE.Vector3();
+                camera.getWorldDirection(dir);
+                dir.y = 0;
+                dir.normalize();
+                camera.position.addScaledVector(dir, 0.2);
+            }
+
+            // Colisões Simples
+            if(camera.position.z < -94) camera.position.z = -94;
+            if(camera.position.z > 38) camera.position.z = 38;
+            if(Math.abs(camera.position.x) > 38 && camera.position.z > -40) camera.position.x = Math.sign(camera.position.x) * 38;
+
+            // Trigger Fala Segurança
+            if(camera.position.z < -80 && !noSalao) {
+                document.getElementById('fala-interna').innerText = "Michael: Finalmente... o escritório.";
+                document.getElementById('fala-interna').style.display = "block";
+                noSalao = true;
+            }
+
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
